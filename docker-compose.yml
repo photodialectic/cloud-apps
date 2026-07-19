@@ -41,6 +41,7 @@ services:
       - TZ=UTC
     volumes:
       - ./config:/config
+      - ./shared:/data
     shm_size: "1gb"
     restart: unless-stopped
     labels:
@@ -53,6 +54,28 @@ services:
       - "traefik.http.services.freecad.loadbalancer.server.port=3001"
       - "traefik.http.services.freecad.loadbalancer.server.scheme=https"
       - "traefik.http.services.freecad.loadbalancer.serversTransport=insecureSkipVerify@file"
+
+  orcaslicer:
+    image: lscr.io/linuxserver/orcaslicer:latest
+    container_name: orcaslicer
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=UTC
+    volumes:
+      - ./orcaslicer-config:/config
+      - ./shared:/data
+    shm_size: "1gb"
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.orcaslicer.rule=Host(`orcaslicer.${BASE_DOMAIN}`)"
+      - "traefik.http.routers.orcaslicer.entrypoints=websecure"
+      - "traefik.http.routers.orcaslicer.tls.certresolver=myresolver"
+      - "traefik.http.routers.orcaslicer.middlewares=site-auth"
+      - "traefik.http.services.orcaslicer.loadbalancer.server.port=3001"
+      - "traefik.http.services.orcaslicer.loadbalancer.server.scheme=https"
+      - "traefik.http.services.orcaslicer.loadbalancer.serversTransport=insecureSkipVerify@file"
 
 networks:
   default:
