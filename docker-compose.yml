@@ -41,6 +41,7 @@ services:
       - TZ=UTC
     volumes:
       - ./config:/config
+      - ./shared:/data
     shm_size: "1gb"
     restart: unless-stopped
     labels:
@@ -63,6 +64,7 @@ services:
       - TZ=UTC
     volumes:
       - ./orcaslicer-config:/config
+      - ./shared:/data
     shm_size: "1gb"
     restart: unless-stopped
     labels:
