@@ -1,0 +1,47 @@
+#!/bin/sh
+# cloud-apps — wrapper that runs the Go CLI in a Docker container so hosts
+# don't need a Go install. Keeps with the repo's Docker-first spirit.
+#
+# Usage:  ./cloud-apps <command> [args...]
+#         ./cloud-apps build            # force rebuild the CLI image
+#         CLOUD_APPS_REBUILD=1 ./cloud-apps <cmd>   # rebuild then run
+#
+# The container mounts the project directory (where this wrapper lives) at
+# /workspace, so the CLI reads/writes docker-compose.yml and .env in place.
+
+set -e
+
+IMAGE_TAG="cloud-apps-cli:local"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+rebuild() {
+    echo "building $IMAGE_TAG ..." >&2
+    docker build -t "$IMAGE_TAG" "$SCRIPT_DIR/cli"
+}
+
+# `build` subcommand: just (re)build the image and exit.
+if [ "$1" = "build" ]; then
+    rebuild
+    exit 0
+fi
+
+# Build the image only if it doesn't already exist (unless forced).
+if [ "$CLOUD_APPS_REBUILD" = "1" ]; then
+    rebuild
+else
+    if ! docker image inspect "$IMAGE_TAG" >/dev/null 2>&1; then
+        rebuild
+    fi
+fi
+
+# Run with -it only when stdin is a TTY (so huh forms work interactively);
+# otherwise run detached so non-interactive commands (list, get, hash) work
+# in pipes/scripts.
+TTY_OPT=""
+if [ -t 0 ] && [ -t 1 ]; then
+    TTY_OPT="-it"
+fi
+
+exec docker run --rm $TTY_OPT \
+    -v "$SCRIPT_DIR:/workspace" -w /workspace \
+    "$IMAGE_TAG" "$@"

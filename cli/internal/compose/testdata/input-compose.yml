@@ -1,0 +1,82 @@
+services:
+  traefik:
+    image: traefik:v3
+    container_name: traefik
+    command:
+      - "--api.dashboard=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.myresolver.acme.tlschallenge=true"
+      - "--certificatesresolvers.myresolver.acme.email=${ACME_EMAIL:-noreply@nickhedberg.me}"
+      - "--certificatesresolvers.myresolver.acme.storage=/letsencrypt/acme.json"
+      - "--log.level=${TRAEFIK_LOG_LEVEL:-INFO}"
+      - "--accesslog=${TRAEFIK_ACCESS_LOG:-true}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./letsencrypt:/letsencrypt
+      - ./traefik/dynamic:/etc/traefik/dynamic
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.traefik-dashboard.rule=Host(`traefik.${BASE_DOMAIN}`)"
+      - "traefik.http.routers.traefik-dashboard.entrypoints=websecure"
+      - "traefik.http.routers.traefik-dashboard.tls.certresolver=myresolver"
+      - "traefik.http.routers.traefik-dashboard.service=api@internal"
+      - "traefik.http.routers.traefik-dashboard.middlewares=auth"
+      - "traefik.http.middlewares.auth.basicauth.users=${TRAEFIK_DASHBOARD_USER}:${TRAEFIK_DASHBOARD_PASSWORD_HASH}"
+
+  freecad:
+    image: lscr.io/linuxserver/freecad:latest
+    container_name: freecad
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=UTC
+    volumes:
+      - ./config:/config
+      - ./shared:/data
+    shm_size: "1gb"
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.freecad.rule=Host(`freecad.${BASE_DOMAIN}`)"
+      - "traefik.http.routers.freecad.entrypoints=websecure"
+      - "traefik.http.routers.freecad.tls.certresolver=myresolver"
+      - "traefik.http.routers.freecad.middlewares=site-auth"
+      - "traefik.http.middlewares.site-auth.basicauth.users=${FREECAD_USER}:${FREECAD_PASSWORD_HASH}"
+      - "traefik.http.services.freecad.loadbalancer.server.port=3001"
+      - "traefik.http.services.freecad.loadbalancer.server.scheme=https"
+      - "traefik.http.services.freecad.loadbalancer.serversTransport=insecureSkipVerify@file"
+
+  orcaslicer:
+    image: lscr.io/linuxserver/orcaslicer:latest
+    container_name: orcaslicer
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=UTC
+    volumes:
+      - ./orcaslicer-config:/config
+      - ./shared:/data
+    shm_size: "1gb"
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.orcaslicer.rule=Host(`orcaslicer.${BASE_DOMAIN}`)"
+      - "traefik.http.routers.orcaslicer.entrypoints=websecure"
+      - "traefik.http.routers.orcaslicer.tls.certresolver=myresolver"
+      - "traefik.http.routers.orcaslicer.middlewares=site-auth"
+      - "traefik.http.services.orcaslicer.loadbalancer.server.port=3001"
+      - "traefik.http.services.orcaslicer.loadbalancer.server.scheme=https"
+      - "traefik.http.services.orcaslicer.loadbalancer.serversTransport=insecureSkipVerify@file"
+
+networks:
+  default:
+    name: proxy
