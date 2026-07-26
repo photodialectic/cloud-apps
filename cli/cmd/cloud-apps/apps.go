@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"github.com/charmbracelet/huh"
-	"github.com/photodialectic/cloud-apps/cli/internal/auth"
 	"github.com/photodialectic/cloud-apps/cli/internal/compose"
 	"github.com/photodialectic/cloud-apps/cli/internal/envfile"
 	"github.com/photodialectic/cloud-apps/cli/internal/ui"
@@ -97,11 +96,7 @@ func newAppsAddCmd() *cobra.Command {
 
 		if name == "" || (image == "" && port == 0 && authStr == "" && scheme == "") {
 			if ui.IsInteractive() {
-				pw, err := appForm(a, true)
-				if err != nil {
-					return err
-				}
-				if err := setAuthPassword(a, pw); err != nil {
+				if err := appForm(a, true); err != nil {
 					return err
 				}
 			} else if name == "" {
@@ -220,8 +215,7 @@ func newAppsEditCmd() *cobra.Command {
 		if !ui.IsInteractive() {
 			return fmt.Errorf("edit requires an interactive terminal (use --raw to open $EDITOR, or set fields via flags in a future version)")
 		}
-		pw, err := appForm(a, false)
-		if err != nil {
+		if err := appForm(a, false); err != nil {
 			return err
 		}
 		if err := doc.SetApp(a); err != nil {
@@ -231,9 +225,6 @@ func newAppsEditCmd() *cobra.Command {
 			if err := ensureAuthEnv(a); err != nil {
 				return err
 			}
-		}
-		if err := setAuthPassword(a, pw); err != nil {
-			return err
 		}
 			if err := saveCompose(doc); err != nil {
 				return err
@@ -283,7 +274,7 @@ func newAppsNormalizeCmd() *cobra.Command {
 				fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", w)
 			}
 			if !dryRun {
-				fmt.Fprintf(cmd.OutOrStdout(), "\nreview .env and set %s/%s (generate a hash with: cloud-apps auth hash <password>).\n", compose.CloudAppUserKey, compose.CloudAppHashKey)
+				fmt.Fprintf(cmd.OutOrStdout(), "\nreview %s/%s with: cloud-apps config edit (or config set CLOUD_APP_PASSWORD_HASH <password>).\n", compose.CloudAppUserKey, compose.CloudAppHashKey)
 			}
 			return nil
 		},
@@ -379,28 +370,10 @@ func ensureAuthEnv(a *compose.App) error {
 	return saveEnv(f, path)
 }
 
-// setAuthPassword hashes plaintext and writes it to CLOUD_APP_PASSWORD_HASH.
-// Empty password is a no-op (keep current value).
-func setAuthPassword(a *compose.App, plaintext string) error {
-	if plaintext == "" || a.Auth != compose.AuthEnabled {
-		return nil
-	}
-	h, err := auth.HashOrErr(plaintext, 0)
-	if err != nil {
-		return err
-	}
-	f, path, err := loadEnv()
-	if err != nil {
-		return err
-	}
-	f.Set(compose.CloudAppHashKey, h)
-	return saveEnv(f, path)
-}
-
 func printAuthHint(w io.Writer, a *compose.App) {
 	if a.Auth == compose.AuthEnabled {
-		fmt.Fprintf(w, "set credentials in .env: %s, %s\n", compose.CloudAppUserKey, compose.CloudAppHashKey)
-		fmt.Fprintln(w, "  generate a hash with: cloud-apps auth hash <password>")
+		fmt.Fprintf(w, "credentials are global: %s, %s\n", compose.CloudAppUserKey, compose.CloudAppHashKey)
+		fmt.Fprintln(w, "  manage them with: cloud-apps config edit (or config set CLOUD_APP_PASSWORD_HASH <password>)")
 	}
 }
 

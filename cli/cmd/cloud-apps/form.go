@@ -9,10 +9,11 @@ import (
 )
 
 // appForm runs an interactive huh form editing the fields of a. When add is
-// true the name field is editable; otherwise it is read-only. The returned
-// password is the plaintext entered by the user (empty = no change); the
-// caller is responsible for hashing it into .env.
-func appForm(a *compose.App, add bool) (password string, err error) {
+// true the name field is editable; otherwise it is read-only. Basic-auth
+// credentials (CLOUD_APP_USER / CLOUD_APP_PASSWORD_HASH) are global, not
+// per-app, so they're managed with `cloud-apps config edit`/`config set`,
+// not here.
+func appForm(a *compose.App, add bool) error {
 	name := a.Name
 	image := a.Image
 	scheme := a.Scheme
@@ -64,13 +65,8 @@ func appForm(a *compose.App, add bool) (password string, err error) {
 			Value(&scheme),
 		huh.NewConfirm().
 			Title("Enable basic auth?").
-			Description("uses CLOUD_APP_USER / CLOUD_APP_PASSWORD_HASH from .env").
+			Description("shared CLOUD_APP_USER / CLOUD_APP_PASSWORD_HASH; manage the password with `cloud-apps config edit`").
 			Value(&authEnabled),
-		huh.NewInput().
-			Title("Password").
-			Description("plaintext; hashed and written to .env on save (blank = keep current)").
-			EchoMode(huh.EchoModePassword).
-			Value(&password),
 		huh.NewConfirm().
 			Title("Insecure skip verify?").
 			Description("for self-signed app certs (linuxserver.io web UIs)").
@@ -79,7 +75,7 @@ func appForm(a *compose.App, add bool) (password string, err error) {
 
 	group := huh.NewGroup(fields...)
 	if err := ui.RunForm(group); err != nil {
-		return "", err
+		return err
 	}
 
 	a.Name = name
@@ -94,5 +90,5 @@ func appForm(a *compose.App, add bool) (password string, err error) {
 		a.Auth = compose.AuthNone
 	}
 	a.InsecureSkipVerify = insecure
-	return password, nil
+	return nil
 }
